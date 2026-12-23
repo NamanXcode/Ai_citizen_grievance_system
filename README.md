@@ -67,11 +67,11 @@ All demo officer accounts share the password **`admin123`**:
 
 | Department | Username | Password |
 |---|---|---|
-| **Municipal** | `municipal_admin` | `admin123` |
-| **Water** | `water_admin` | `admin123` |
-| **Electricity** | `electricity_admin` | `admin123` |
-| **Gas** | `gas_admin` | `admin123` |
-| **Transport** | `transport_admin` | `admin123` |
+| **Municipal** | `municipal_admin` | `-----` |
+| **Water** | `water_admin` | `-----` |
+| **Electricity** | `electricity_admin` | `------` |
+| **Gas** | `gas_admin` | `-------` |
+| **Transport** | `transport_admin` | `----------` |
 
 ### Test Citizen IDs
 Initial pre-registered citizen IDs:
