@@ -72,12 +72,23 @@ def test_all():
     assert status == 200 and health.get("status") == "healthy", f"Health check failed: {health}"
     log(f"Health Check: status={health['status']}, database={health['database']}, model_ready={health['model_ready']}", True)
 
+    # Citizen registration (a new email on every run)
+    status, citizen = request(
+        f"{BASE_URL}/citizen/register",
+        method="POST",
+        data={"name": "Test Citizen", "email": f"test{time.time_ns()}@example.com",
+              "password": "testpass123", "age": 30, "city": "Delhi", "phone": "9999999999"}
+    )
+    assert status == 201 and "access_token" in citizen, f"Registration failed: {citizen}"
+    citizen_auth = {"Authorization": f"Bearer {citizen['access_token']}"}
+
     # 2. Citizen Complaint Preview (AI analysis)
     test_complaint = "Major water pipeline broken on main road, drinking water leaking everywhere"
     status, preview = request(
         f"{BASE_URL}/complaints",
         method="POST",
-        data={"citizen_id": 1, "complaint": test_complaint, "confirm": False}
+        data={"complaint": test_complaint, "confirm": False},
+        headers=citizen_auth
     )
     assert status == 200, f"Complaint preview failed: {preview}"
     assert preview.get("predicted_department") == "water", f"Expected water, got {preview.get('predicted_department')}"
@@ -88,7 +99,8 @@ def test_all():
     status, submission = request(
         f"{BASE_URL}/complaints",
         method="POST",
-        data={"citizen_id": 1, "complaint": test_complaint, "confirm": True}
+        data={"complaint": test_complaint, "confirm": True},
+        headers=citizen_auth
     )
     assert status == 200 and submission.get("submitted") is True, f"Submission failed: {submission}"
     complaint_id = submission["complaint_id"]

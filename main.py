@@ -11,6 +11,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from fastapi.staticfiles import StaticFiles
 from jose import jwt, JWTError
+from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 
 from day15 import connect_database
@@ -70,8 +71,21 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 
 # ----------------- PYDANTIC SCHEMAS -----------------
+class CitizenRegister(BaseModel):
+    name: str = Field(min_length=2, max_length=100)
+    email: str = Field(max_length=100, pattern=r"^\s*[^@\s]+@[^@\s]+\.[^@\s]+\s*$")
+    password: str = Field(min_length=8, max_length=72)
+    age: int = Field(ge=1, le=120)
+    city: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=10, max_length=20)
+
+
+class CitizenLogin(BaseModel):
+    email: str
+    password: str
+
+
 class ComplaintRequest(BaseModel):
-    citizen_id: int = Field(gt=0)
     complaint: str = Field(min_length=10, max_length=500)
     confirm: bool
 
@@ -190,6 +204,32 @@ def get_current_officer(
         )
 
 
+def create_citizen_token(citizen_id: int):
+    expires_at = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_MINUTES)
+    return jwt.encode(
+        {"sub": str(citizen_id), "role": "citizen", "exp": expires_at},
+        SECRET_KEY,
+        algorithm=ALGORITHM
+    )
+
+
+def get_current_citizen(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme)
+):
+    if not credentials:
+        raise HTTPException(status_code=401, detail="Please log in first.")
+
+    try:
+        payload = jwt.decode(credentials.credentials, SECRET_KEY, algorithms=[ALGORITHM])
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Session expired. Please log in again.")
+
+    if payload.get("role") != "citizen":
+        raise HTTPException(status_code=401, detail="Please log in as a citizen.")
+
+    return int(payload["sub"])
+
+
 # ----------------- SYSTEM & HEALTH ENDPOINTS -----------------
 @app.get("/health", tags=["System"])
 def health_check():
@@ -218,8 +258,71 @@ def health_check():
 
 
 # ----------------- CITIZEN ENDPOINTS -----------------
+@app.post("/citizen/register", status_code=201, tags=["Citizens"])
+def register_citizen(request: CitizenRegister):
+    name = request.name.strip()
+    email = request.email.strip().lower()
+    password = request.password.encode("utf-8")
+
+    # bcrypt only accepts up to 72 bytes
+    if len(password) > 72:
+        raise HTTPException(status_code=400, detail="Password is too long.")
+
+    password_hash = bcrypt.hashpw(password, bcrypt.gensalt()).decode("utf-8")
+
+    conn = connect_database()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO citizens (name, age, city, phone, email, password)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                RETURNING id
+                """,
+                (name, request.age, request.city.strip(),
+                 request.phone.strip(), email, password_hash)
+            )
+            citizen_id = cur.fetchone()[0]
+        conn.commit()
+    except UniqueViolation:
+        conn.rollback()
+        raise HTTPException(status_code=409, detail="This email is already registered.")
+    finally:
+        conn.close()
+
+    return {"access_token": create_citizen_token(citizen_id), "name": name}
+
+
+@app.post("/citizen/login", tags=["Citizens"])
+def citizen_login(request: CitizenLogin):
+    conn = connect_database()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, name, password FROM citizens WHERE LOWER(email) = %s",
+                (request.email.strip().lower(),)
+            )
+            citizen = cur.fetchone()
+    finally:
+        conn.close()
+
+    password = request.password.encode("utf-8")
+    if (
+        citizen is None
+        or not citizen[2]
+        or len(password) > 72
+        or not bcrypt.checkpw(password, citizen[2].encode("utf-8"))
+    ):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    return {"access_token": create_citizen_token(citizen[0]), "name": citizen[1]}
+
+
 @app.post("/complaints", tags=["Citizens"])
-def submit_complaint(request: ComplaintRequest):
+def submit_complaint(
+    request: ComplaintRequest,
+    citizen_id: int = Depends(get_current_citizen)
+):
     complaint = request.complaint.strip()
 
     if len(complaint) < 10:
@@ -251,11 +354,11 @@ def submit_complaint(request: ComplaintRequest):
 
     try:
         with connection.cursor() as cursor:
-            profile = get_citizen_profile(cursor, request.citizen_id)
+            profile = get_citizen_profile(cursor, citizen_id)
             if profile is None:
                 raise HTTPException(
                     status_code=404,
-                    detail="Citizen ID not found. Please register or enter a valid ID."
+                    detail="Account not found. Please register."
                 )
 
             missing_information = find_missing_fields(profile)
@@ -293,7 +396,7 @@ def submit_complaint(request: ComplaintRequest):
                 RETURNING id
                 """,
                 (
-                    request.citizen_id,
+                    citizen_id,
                     complaint,
                     department,
                     priority,

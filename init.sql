@@ -12,6 +12,10 @@ CREATE TABLE IF NOT EXISTS citizens (
     email VARCHAR(100)
 );
 
+-- Citizen login (also upgrades a database created by an earlier version)
+ALTER TABLE citizens ADD COLUMN IF NOT EXISTS password VARCHAR(255);
+CREATE UNIQUE INDEX IF NOT EXISTS citizens_email_lower_idx ON citizens (LOWER(email));
+
 -- 2. Complaints Table
 CREATE TABLE IF NOT EXISTS complaints (
     id SERIAL PRIMARY KEY,

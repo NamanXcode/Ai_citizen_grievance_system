@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Citizen Grievance Portal</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <main class="container">
+        <h1>Citizen Grievance Portal</h1>
+        <p>Report your public service issue with AI assistance</p>
+
+        <form id="loginForm">
+            <h2>Log in</h2>
+            <label for="loginEmail">Email</label>
+            <input type="email" id="loginEmail" autocomplete="email" required>
+            <label for="loginPassword">Password</label>
+            <input type="password" id="loginPassword" autocomplete="current-password" required>
+            <button type="submit">Log in</button>
+            <button type="button" id="showRegister" class="secondary">Create an account</button>
+        </form>
+
+        <form id="registerForm" hidden>
+            <h2>Create an account</h2>
+            <label for="name">Full name</label>
+            <input type="text" id="name" minlength="2" maxlength="100" autocomplete="name" required>
+            <label for="email">Email</label>
+            <input type="email" id="email" maxlength="100" autocomplete="email" required>
+            <label for="password">Password (at least 8 characters)</label>
+            <input type="password" id="password" minlength="8" maxlength="72" autocomplete="new-password" required>
+            <label for="age">Age</label>
+            <input type="number" id="age" min="1" max="120" required>
+            <label for="city">City</label>
+            <input type="text" id="city" minlength="2" maxlength="100" required>
+            <label for="phone">Mobile number</label>
+            <input type="tel" id="phone" minlength="10" maxlength="20" autocomplete="tel" required>
+            <button type="submit">Register</button>
+            <button type="button" id="showLogin" class="secondary">I already have an account</button>
+        </form>
+
+        <p id="authMessage" role="alert"></p>
+
+        <div id="session" hidden>
+            <p id="welcome"></p>
+            <button type="button" id="logoutButton" class="secondary">Log out</button>
+        </div>
+
+        <form id="complaintForm" hidden>
+
+            <label for="complaint">Describe your complaint</label>
+            <textarea
+            id="complaint"
+            minlength="10"
+            maxlength="500"
+            required
+            placeholder="Describe the issue in detail..."
+            ></textarea>
+
+            <button type="submit">Analyze Complaint</button>
+        </form>
+
+        <section id="result" hidden aria-live="polite">
+            <h2>Complaint Review</h2>
+            <p id="department"></p>
+            <p id="priority"></p>
+            <p id="probability"></p>
+            <p id="message"></p>
+
+            <button id="confirmButton" type="button">
+                Confirm and Submit
+            </button>
+            <button id="cancelButton" type="button" class="secondary">
+                Cancel
+            </button>
+        </section>
+    </main>
+    
+    <script src="script.js"></script>
+</body>
+</html>
