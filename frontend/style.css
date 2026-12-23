@@ -74,3 +74,8 @@ button:hover {
 #error {
     color: #b91c1c;
 }
+
+/* the hidden attribute must win over any display rule */
+[hidden] {
+    display: none !important;
+}

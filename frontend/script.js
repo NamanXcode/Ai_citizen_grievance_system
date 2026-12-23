@@ -16,15 +16,84 @@ const cancelButton = document.getElementById("cancelButton");
 
 let currentComplaint = null;
 
+const loginForm = document.getElementById("loginForm");
+const registerForm = document.getElementById("registerForm");
+const authMessage = document.getElementById("authMessage");
+const session = document.getElementById("session");
+const value = (id) => document.getElementById(id).value.trim();
+
+function showView(view, message = "") {
+    loginForm.hidden = view !== "login";
+    registerForm.hidden = view !== "register";
+    form.hidden = session.hidden = view !== "complaint";
+    result.hidden = true;
+    currentComplaint = null;
+    authMessage.textContent = message;
+    if (view === "complaint") {
+        document.getElementById("welcome").textContent =
+            `Signed in as ${sessionStorage.getItem("citizenName")}`;
+    }
+}
+
+function logout(message) {
+    sessionStorage.removeItem("citizenToken");
+    sessionStorage.removeItem("citizenName");
+    form.reset();
+    showView("login", message);
+}
+
+async function authenticate(path, body, authForm) {
+    authMessage.textContent = "Please wait...";
+    try {
+        const response = await fetch(`${API_URL}${path}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+        });
+        const data = await response.json();
+        if (!response.ok) {
+            throw new Error(typeof data.detail === "string" ? data.detail : "Please check your details.");
+        }
+        sessionStorage.setItem("citizenToken", data.access_token);
+        sessionStorage.setItem("citizenName", data.name);
+        authForm.reset();
+        showView("complaint");
+    } catch (error) {
+        authMessage.textContent = error.message;
+    }
+}
+
+loginForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    authenticate("/citizen/login", {
+        email: value("loginEmail"),
+        password: document.getElementById("loginPassword").value
+    }, loginForm);
+});
+
+registerForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    authenticate("/citizen/register", {
+        name: value("name"),
+        email: value("email"),
+        password: document.getElementById("password").value,
+        age: Number(value("age")),
+        city: value("city"),
+        phone: value("phone")
+    }, registerForm);
+});
+
+document.getElementById("showRegister").addEventListener("click", () => showView("register"));
+document.getElementById("showLogin").addEventListener("click", () => showView("login"));
+document.getElementById("logoutButton").addEventListener("click", () => logout(""));
+
+showView(sessionStorage.getItem("citizenToken") ? "complaint" : "login");
+
 form.addEventListener("submit", async (event) => {
     confirmButton.hidden = false;
     confirmButton.disabled = false;
     cancelButton.disabled = false;
     event.preventDefault();
-
-    const citizenId = Number(
-        document.getElementById("citizenId").value
-    );
 
     const complaint = document.getElementById("complaint").value.trim();
 
@@ -35,14 +104,19 @@ form.addEventListener("submit", async (event) => {
         const response = await fetch(`${API_URL}/complaints`, {
             method: "POST",
             headers: {
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${sessionStorage.getItem("citizenToken")}`
             },
             body: JSON.stringify({
-                citizen_id: citizenId,
                 complaint: complaint,
                 confirm: false
             })
         });
+
+        if (response.status === 401) {
+            logout("Please log in again.");
+            return;
+        }
 
         const data =await response.json();
 
@@ -58,7 +132,7 @@ form.addEventListener("submit", async (event) => {
 
         messageText.textContent = "Review the suggestions before submitting.";
 
-        currentComplaint = { citizenId, complaint };
+        currentComplaint = { complaint };
         result.hidden = false;
         
     } catch (error) {
@@ -78,14 +152,19 @@ confirmButton.addEventListener("click", async () => {
         const response = await fetch(`${API_URL}/complaints`, {
             method: "POST",
             headers: {
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${sessionStorage.getItem("citizenToken")}`
             },
             body: JSON.stringify({
-                citizen_id: currentComplaint.citizenId,
                 complaint: currentComplaint.complaint,
                 confirm: true
             })
         });
+
+        if (response.status === 401) {
+            logout("Please log in again.");
+            return;
+        }
 
         const data = await response.json();
 
